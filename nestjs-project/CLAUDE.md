@@ -13,6 +13,9 @@ docker compose ps   # all services must show status "running"
 Then verify each infrastructure service is actually ready to accept connections — not just running:
 
 - **PostgreSQL:** `docker compose exec db pg_isready -U streamtube` — expect `accepting connections`
+- **Redis (BullMQ):** `docker compose exec redis redis-cli ping` — expect `PONG`
+- **MinIO (S3 Storage):** `curl -f http://localhost:9000/minio/health/live` — expect `200 OK`
+- **Video Worker:** `docker compose logs --tail=20 video-worker` — expect `Video processing worker started and listening for jobs`
 
 Only start the NestJS dev server (`npm run start:dev`) when the user **explicitly** asks to run the application — never as part of "start the environment".
 
@@ -27,13 +30,20 @@ docker compose up -d
 # Install dependencies (first time only)
 docker compose exec nestjs-api npm install
 
+# Run database migrations
+docker compose exec nestjs-api npm run migration:run
+
 # Run the dev server (watch mode)
 docker compose exec nestjs-api npm run start:dev
 ```
 
 Services:
-- `nestjs-api` — NestJS API, port `3000`
+- `nestjs-api` — NestJS API (`Dockerfile.dev` with `ffmpeg`/`ffprobe`), port `3000`
+- `video-worker` — Dedicated NestJS BullMQ video worker (`Dockerfile.worker` with `ffmpeg`/`ffprobe`), executes `npm run start:worker:dev` (`src/worker.ts` / `WorkerModule`)
 - `db` — PostgreSQL 17, port `5432`, database `streamtube`, user/password `streamtube`
+- `mailpit` — Mailpit SMTP/Web UI, ports `1025` (SMTP) and `8025` (Web UI)
+- `minio` — S3-compatible Object Storage (`pgsty/minio:latest`), API port `9000`, Console port `9001`, default bucket `streamtube-media`
+- `redis` — Redis 7 (`redis:7-alpine`, `maxmemory-policy noeviction`), port `6379`, backing BullMQ queue `video-processing`
 
 All verification and teardown commands run on the **host machine**:
 
@@ -146,8 +156,25 @@ Whenever possible, prefer storing only the bare address in `.env` and composing 
 
 NestJS with standard module structure. Source lives in `src/`, compiled output in `dist/`.
 
-- Each domain feature gets its own module (e.g., `UsersModule`, `VideosModule`) registered in `AppModule`
+- Each domain feature gets its own module registered in `AppModule`: `AuthModule`, `UsersModule`, `ChannelsModule`, `MailModule`, `StorageModule`, `VideosModule`
+- Standalone worker entrypoint: `src/worker.ts` boots `WorkerModule` (`src/worker.module.ts`) with `FfmpegService` (`src/videos/ffmpeg.service.ts`) and `VideoProcessingProcessor` (`src/videos/worker/video-processing.processor.ts`) inside the dedicated `video-worker` container
 - Controllers handle HTTP routing; Services hold business logic; both are scoped to their module
+
+## Videos Module & Endpoints
+
+- **Storage (`src/storage/`):** `StorageService` wraps `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner` with `forcePathStyle: true` and dual endpoints (`STORAGE_ENDPOINT` for container-to-container calls, `STORAGE_PUBLIC_ENDPOINT` for client presigned URLs). Automatically ensures bucket `streamtube-media` exists on startup.
+- **Entity & Migration:** `Video` (`src/videos/entities/video.entity.ts`, table `videos`, migration `1796946000000-CreateVideos.ts`) linked `ManyToOne` to `Channel` (`channel_id`), with `VideoStatus` enum (`DRAFT`, `PROCESSING`, `READY`, `FAILED`), unique 11-char URL-safe `short_code`, `storage_key`, `thumbnail_key`, `upload_id`, `file_size`, `mime_type`, `duration_seconds`, `metadata` (JSONB), and `error_message`.
+- **Queue (`BullMQ` + `Redis`):** `VideosService.completeUpload()` enqueues `process-video` on queue `video-processing` (`jobId: process-video-${videoId}`, 3 attempts, exponential backoff).
+- **Endpoints (`src/videos/videos.controller.ts`, `@SkipThrottle()`):**
+  - `POST /videos/uploads` (JWT) — validates MIME/10GB limits, pre-registers `DRAFT` video, starts S3 multipart upload
+  - `POST /videos/:id/uploads/parts/urls` (JWT, owner) — signs multipart `PUT` chunk URLs
+  - `POST /videos/:id/uploads/complete` (JWT, owner) — completes multipart upload, moves to `PROCESSING`, enqueues worker job
+  - `DELETE /videos/:id/uploads` (JWT, owner) — aborts multipart upload and deletes `DRAFT` row
+  - `GET /videos/mine/:id` (JWT, owner) — returns owner video details in any status
+  - `GET /videos/:shortCode` (`@Public`) — returns public metadata and delivery URLs for `READY` videos
+  - `GET /videos/:shortCode/stream` (`@Public`) — HTTP Byte-Range streaming (`206 Partial Content`, `Accept-Ranges: bytes`, `416` on invalid range)
+  - `GET /videos/:shortCode/download` (`@Public`) — attachment stream (`Content-Disposition: attachment`)
+  - `GET /videos/:shortCode/thumbnail` (`@Public`) — auto-generated JPEG thumbnail (`image/jpeg`)
 
 ## Code Conventions
 

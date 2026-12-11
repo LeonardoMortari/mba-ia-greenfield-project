@@ -1,0 +1,6 @@
+{
+  "name": "streamtube-workflow",
+  "displayName": "StreamTube AI Workflow",
+  "version": "1.0.0",
+  "description": "StreamTube AI foundation ported from Claude Code (.claude/) to Antigravity conventions: workflow skills, coding/testing rules, read-only pipeline subagents, and MCP servers (postgres, context7)."
+}
