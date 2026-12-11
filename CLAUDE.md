@@ -8,23 +8,29 @@ More info in the project overview: [docs/project-plan.md](docs/project-plan.md)
 
 ## Repository Structure
 
-This is a monorepo with two main areas:
+This is a monorepo with three main areas:
 
-- `nestjs-project/` — Backend API (NestJS 11, TypeScript, Express). Contains modules for users, channels, videos, comments, etc.
-- `docs/` — Project documentation, architecture diagrams, and planning.
-- `next-frontend/` (Next.js) — not yet initialized
+- `nestjs-project/` — Backend API (NestJS 11, TypeScript, Express) and standalone Video Worker. Contains modules for `auth`, `users`, `channels`, `mail`, `storage`, `videos`, `common`, `config`, `database`, and `swagger`.
+- `docs/` — Project documentation, architecture diagrams, technical decisions, and phase planning artifacts.
+- `next-frontend/` — Frontend application (Next.js, Phases 01–02; video UI out of scope for Phase 03).
 
 ## Architecture (C4 Container Diagram)
 
 See `docs/diagrams/software-arch.mermaid` for the full diagram. Key containers:
 
-- **Frontend** (Next.js) → calls API via REST, streams from Object Storage
-- **API** (Nest.js) → business rules, auth, reads/writes DB, uploads to storage, publishes jobs to queue, sends emails
-- **Video Worker** (FFmpeg) → consumes jobs from queue, processes videos, updates DB and storage
-- **Database** (PostgreSQL) → users, channels, videos, comments, likes
-- **Object Storage** (S3/MinIO) → video files and thumbnails
-- **Message Queue** (TBD) → video processing job queue
-- **Email Service** (SMTP) → account confirmation and password recovery
+- **Frontend** (Next.js) → calls API via REST, streams videos from API/Object Storage
+- **API** (Nest.js) → business rules, JWT auth, reads/writes DB, orchestrates S3/MinIO multipart uploads via presigned URLs, serves HTTP Range streaming/download/thumbnails, publishes BullMQ jobs to Redis, sends emails
+- **Video Worker** (NestJS standalone `WorkerModule` + FFmpeg/ffprobe in dedicated container `video-worker`) → consumes `video-processing` jobs from Redis/BullMQ, extracts duration/metadata via `ffprobe`, generates JPEG thumbnails via `ffmpeg`, saves thumbnails to MinIO, and updates video status in PostgreSQL
+- **Database** (PostgreSQL 17) → `users`, `channels`, `refresh_tokens`, `verification_tokens`, `videos`
+- **Object Storage** (S3-compatible / MinIO in Docker) → video files (`videos/{channelId}/{videoId}/original.{ext}`) and thumbnails (`thumbnails/{channelId}/{videoId}/thumb.jpg`) in bucket `streamtube-media`
+- **Message Queue** (BullMQ + Redis 7) → `video-processing` job queue (3 retry attempts with exponential backoff)
+- **Email Service** (SMTP / Mailpit in Docker) → account confirmation and password recovery
+
+## Videos Module (Phase 03)
+
+- **Upload up to 10GB (Direct-to-Storage Multipart):** `POST /videos/uploads` validates MIME allowlist (`video/mp4`, `video/webm`, `video/quicktime`, `video/x-matroska`) and max size (`10 GiB`), pre-registers the video as `DRAFT` with a conflict-free 11-char URL-safe `short_code`, and creates an S3/MinIO multipart upload. Clients request presigned part URLs via `POST /videos/:id/uploads/parts/urls`, upload chunks directly to MinIO via `PUT`, and finalize via `POST /videos/:id/uploads/complete` (or cancel via `DELETE /videos/:id/uploads`).
+- **Asynchronous Processing & Status Lifecycle:** Completing an upload transitions the video from `DRAFT` → `PROCESSING` and enqueues a `process-video` BullMQ job on `video-processing`. The `video-worker` container (`src/worker.ts` / `src/worker.module.ts`) inspects the video via `ffprobe`, generates a JPEG thumbnail via `ffmpeg`, uploads it to MinIO, and marks the video `READY` (or `FAILED` with `error_message` after retries are exhausted).
+- **Playback, Streaming & Download:** Owner inspection via `GET /videos/mine/:id` (JWT, any status). Public `@Public()` endpoints for `READY` videos: `GET /videos/:shortCode` (metadata + URLs), `GET /videos/:shortCode/stream` (HTTP Byte-Range `206 Partial Content` / `416` streamed from MinIO), `GET /videos/:shortCode/download` (`Content-Disposition: attachment`), and `GET /videos/:shortCode/thumbnail` (`image/jpeg`).
 
 ## Docker Networking
 

@@ -512,15 +512,15 @@ Linearized implementation order: `SI-03.1` → `SI-03.2` → `SI-03.3` → `SI-0
 
 ## Deliverables
 
-- [ ] Object storage (MinIO S3-compatible), message queue (Redis/BullMQ), and dedicated FFmpeg video worker running together in `nestjs-project/compose.yaml`
-- [ ] `Video` entity linked to `Channel` and versioned `CreateVideos` migration applied cleanly
-- [ ] Multipart presigned upload supporting videos up to 10GB without passing file bytes through the API
-- [ ] Automatic pre-registration of video as `DRAFT` on upload initiation
-- [ ] Automatic asynchronous worker processing: real FFprobe duration/metadata extraction and real FFmpeg thumbnail frame generation
-- [ ] Conflict-free 11-char URL-safe unique `short_code` per video backed by PostgreSQL `UNIQUE` index
-- [ ] Video streaming via HTTP Byte-Range (`206 Partial Content`, no full download required) and video download (`Content-Disposition: attachment`)
-- [ ] Video status lifecycle (`DRAFT` → `PROCESSING` → `READY` | `FAILED`) persisted in PostgreSQL
-- [ ] Unit, real-infrastructure integration, and E2E test suites all passing (`npm test -- --runInBand`, `npm run test:e2e`)
-- [ ] Zero TypeScript errors (`npx tsc --noEmit`), clean lint (`npm run lint`), and clean build (`npm run build`)
-- [ ] `CLAUDE.md` and `GEMINI.md` (root and `nestjs-project/`) updated to reflect the implemented Phase 03 code
-- [ ] `docs/phases/phase-03-videos/progress.md` updated through `8/8 completed`
+- [x] Object storage (MinIO S3-compatible), message queue (Redis/BullMQ), and dedicated FFmpeg video worker running together in `nestjs-project/compose.yaml`
+- [x] `Video` entity linked to `Channel` and versioned `CreateVideos` migration applied cleanly
+- [x] Multipart presigned upload supporting videos up to 10GB without passing file bytes through the API
+- [x] Automatic pre-registration of video as `DRAFT` on upload initiation
+- [x] Automatic asynchronous worker processing: real FFprobe duration/metadata extraction and real FFmpeg thumbnail frame generation
+- [x] Conflict-free 11-char URL-safe unique `short_code` per video backed by PostgreSQL `UNIQUE` index
+- [x] Video streaming via HTTP Byte-Range (`206 Partial Content`, no full download required) and video download (`Content-Disposition: attachment`)
+- [x] Video status lifecycle (`DRAFT` → `PROCESSING` → `READY` | `FAILED`) persisted in PostgreSQL
+- [x] Unit, real-infrastructure integration, and E2E test suites all passing (`npm test -- --runInBand`, `npm run test:e2e`)
+- [x] Zero TypeScript errors (`npx tsc --noEmit`), clean lint (`npm run lint`), and clean build (`npm run build`)
+- [x] `CLAUDE.md` and `GEMINI.md` (root and `nestjs-project/`) updated to reflect the implemented Phase 03 code
+- [x] `docs/phases/phase-03-videos/progress.md` updated through `8/8 completed`

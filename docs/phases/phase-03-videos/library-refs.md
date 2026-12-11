@@ -1,23 +1,23 @@
 ---
 libs:
   "@nestjs/bullmq":
-    version: "^11.x"
+    version: "^11.0.5"
     source: "official NestJS docs (docs.nestjs.com/techniques/queues) & @nestjs/bullmq v11"
     fetched_at: "2026-12-10T23:11:00Z"
   bullmq:
-    version: "^5.x"
+    version: "^5.81.6"
     source: "official BullMQ docs (docs.bullmq.io)"
     fetched_at: "2026-12-10T23:11:00Z"
   ioredis:
-    version: "^5.x"
+    version: "^5.11.1"
     source: "official BullMQ / ioredis connection docs"
     fetched_at: "2026-12-10T23:11:00Z"
   "@aws-sdk/client-s3":
-    version: "^3.x"
+    version: "^3.1189.0"
     source: "official AWS SDK for JavaScript v3 docs (docs.aws.amazon.com/AWSJavaScriptSDK/v3)"
     fetched_at: "2026-12-10T23:11:00Z"
   "@aws-sdk/s3-request-presigner":
-    version: "^3.x"
+    version: "^3.1189.0"
     source: "official AWS SDK v3 S3 Request Presigner docs"
     fetched_at: "2026-12-10T23:11:00Z"
 sources_mtime:
